@@ -1,0 +1,97 @@
+--- a/optional_app/__init__.py
++++ b/optional_app/__init__.py
+@@ -3,19 +3,18 @@
+ import re
+ import secrets
+ import sqlite3
+-from datetime import datetime, timedelta, timezone
++from datetime import datetime, timezone
+ from pathlib import Path
+ 
+ from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+ from werkzeug.security import check_password_hash, generate_password_hash
+ 
+-from .assignments import LIMIT, assignment_pages
++from .assignments import LIMIT, TAIPEI, assignment_pages, parse_deadline, utc_timestamp
+ from .codes import generate_course_code, normalize_course_code
+ from .storage import SCHEMA, close_db, get_db
+ 
+ 
+ ROLE_NAMES = {"teacher": "教師", "student": "學生"}
+-TAIPEI = timezone(timedelta(hours=8))
+ 
+ 
+ def create_app(config=None):
+@@ -272,7 +271,7 @@
+             flash("作業標題與截止時間不可空白")
+             return redirect(url_for("course_detail", course_id=course_id))
+         try:
+-            due_at = datetime.strptime(due_input, "%Y-%m-%dT%H:%M").replace(tzinfo=TAIPEI)
++            due_at = parse_deadline(due_input)
+         except ValueError:
+             flash("截止時間格式不正確")
+             return redirect(url_for("course_detail", course_id=course_id))
+@@ -282,7 +281,7 @@
+         db = get_db()
+         with db:
+             db.execute("INSERT INTO assignments (course_id, title, description, due_at) VALUES (?, ?, ?, ?)",
+-                       (course_id, title, description, due_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
++                       (course_id, title, description, utc_timestamp(due_at)))
+         flash("作業已建立")
+         return redirect(url_for("course_detail", course_id=course_id))
+ 
+--- a/optional_app/assignments.py
++++ b/optional_app/assignments.py
+@@ -1,6 +1,6 @@
+ import re
+ import secrets
+-from datetime import datetime, timezone
++from datetime import datetime, timedelta, timezone
+ from io import BytesIO
+ 
+ from flask import Blueprint, abort, flash, g, redirect, render_template, request, send_file, url_for
+@@ -8,10 +8,20 @@
+ from .storage import get_db
+ 
+ LIMIT = 10 * 1024 * 1024
++TAIPEI = timezone(timedelta(hours=8))
++
++
++def parse_deadline(value):
++    local = datetime.strptime(value, "%Y-%m-%dT%H:%M")
++    return local.replace(tzinfo=TAIPEI)
++
++
++def utc_timestamp(value):
++    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+ 
+ 
+ def now():
+-    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
++    return utc_timestamp(datetime.now(timezone.utc))
+ 
+ 
+ def back(message):
+--- a/optional_app/assignment_management.py
++++ b/optional_app/assignment_management.py
+@@ -1,9 +1,6 @@
+-from datetime import datetime, timezone
+-
+ from flask import abort, flash, g, redirect, request, url_for
+ 
+-from . import TAIPEI
+-from .assignments import back, now
++from .assignments import back, now, parse_deadline, utc_timestamp
+ from .storage import get_db
+ 
+ 
+@@ -14,8 +11,7 @@
+     if not title:
+         return back("作業標題不可空白。")
+     try:
+-        local = datetime.strptime(request.form.get("due_at", ""), "%Y-%m-%dT%H:%M")
+-        due = local.replace(tzinfo=TAIPEI).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
++        due = utc_timestamp(parse_deadline(request.form.get("due_at", "")))
+     except (ValueError, OverflowError):
+         return back("請確認截止時間。")
+     if due != g.work["due_at"] and due < now():

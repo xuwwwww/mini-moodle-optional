@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>建立課程</h1>
+<form method="post" class="panel narrow">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>課程名稱<input name="name" maxlength="100" value="{{ request.form.get('name', '') }}" required></label>
+  <label>系所代碼<input name="department" maxlength="2" placeholder="例如 CS" value="{{ request.form.get('department', '') }}" required></label>
+  <label>說明<textarea name="description" maxlength="2000">{{ request.form.get('description', '') }}</textarea></label>
+  <button>建立課程</button>
+</form>
+{% endblock %}

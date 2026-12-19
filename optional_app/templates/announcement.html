@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ url_for('course_detail', course_id=course.id) }}">回到課程</a></p>
+<h1>{{ '編輯' if announcement else '發布' }}公告</h1>
+<form method="post" class="panel narrow">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>標題<input name="title" maxlength="200" value="{{ request.form.get('title', announcement.title if announcement else '') }}" required></label>
+  <label>內容<textarea name="body" maxlength="10000" required>{{ request.form.get('body', announcement.body if announcement else '') }}</textarea></label>
+  <button>儲存公告</button>
+</form>
+{% endblock %}

@@ -1,0 +1,71 @@
+test_access (test_assignments_agent.AssignmentTests.test_access) ... FAIL
+test_deadline_and_edit (test_assignments_agent.AssignmentTests.test_deadline_and_edit) ... FAIL
+test_delete (test_assignments_agent.AssignmentTests.test_delete) ... FAIL
+test_file_constraints (test_assignments_agent.AssignmentTests.test_file_constraints) ... FAIL
+test_replacement (test_assignments_agent.AssignmentTests.test_replacement) ... .\.venv\Lib\site-packages\werkzeug\routing\rules.py:836: ResourceWarning: unclosed file <_io.FileIO name='<tempfile>' mode='rb+' closefd=True>
+  code = compile(module, "<werkzeug routing>", "exec")
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+FAIL
+test_score (test_assignments_agent.AssignmentTests.test_score) ... FAIL
+test_student_and_teacher (test_assignments_agent.AssignmentTests.test_student_and_teacher) ... FAIL
+
+======================================================================
+FAIL: test_access (test_assignments_agent.AssignmentTests.test_access)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File ".\tests\test_assignments_agent.py", line 73, in test_access
+    self.assertEqual(self.visit(user, "/download/2").status_code, 403)
+AssertionError: 404 != 403
+
+======================================================================
+FAIL: test_deadline_and_edit (test_assignments_agent.AssignmentTests.test_deadline_and_edit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File ".\tests\test_assignments_agent.py", line 96, in test_deadline_and_edit
+    self.assertEqual(self.visit(2, "/download/2").data, b"first")
+AssertionError: b'<!doctype html>\n<html lang=en>\n<title>4[167 chars]p>\n' != b'first'
+
+======================================================================
+FAIL: test_delete (test_assignments_agent.AssignmentTests.test_delete)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File ".\tests\test_assignments_agent.py", line 110, in test_delete
+    self.assertIn("評語", self.visit(2).text)
+AssertionError: '評語' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
+
+======================================================================
+FAIL: test_file_constraints (test_assignments_agent.AssignmentTests.test_file_constraints)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File ".\tests\test_assignments_agent.py", line 62, in test_file_constraints
+    self.assertIn("待批改", self.upload(b"a" * limit, "a.pdf").text)
+AssertionError: '待批改' not found in '<!doctype html>\n<html lang=en>\n<title>413 Request Entity Too Large</title>\n<h1>Request Entity Too Large</h1>\n<p>The data value transmitted exceeds the capacity limit.</p>\n'
+
+======================================================================
+FAIL: test_replacement (test_assignments_agent.AssignmentTests.test_replacement)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File ".\tests\test_assignments_agent.py", line 56, in test_replacement
+    self.assertIn("待批改", self.upload(b"second", "new.ZIP").text)
+AssertionError: '待批改' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
+
+======================================================================
+FAIL: test_score (test_assignments_agent.AssignmentTests.test_score)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File ".\tests\test_assignments_agent.py", line 86, in test_score
+    self.assertIn("待批改", self.visit(2).text)
+AssertionError: '待批改' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
+
+======================================================================
+FAIL: test_student_and_teacher (test_assignments_agent.AssignmentTests.test_student_and_teacher)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File ".\tests\test_assignments_agent.py", line 45, in test_student_and_teacher
+    self.assertIn("未繳交", self.visit(1).text)
+AssertionError: '未繳交' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.870s
+
+FAILED (failures=7)

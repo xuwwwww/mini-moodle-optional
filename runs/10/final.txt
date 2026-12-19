@@ -1,0 +1,29 @@
+test_announcement_order_survives_edit (test_app.AppTests) ... ok
+test_assignment_uses_taiwan_time_and_rejects_past_deadline (test_app.AppTests) ... ok
+test_course_code_generation_can_retry_and_pad (test_app.AppTests) ... ok
+test_invalid_registration_and_password (test_app.AppTests) ... ok
+test_join_normalizes_and_does_not_duplicate (test_app.AppTests) ... ok
+test_member_listing_and_permission (test_app.AppTests) ... ok
+test_message_and_assignment (test_app.AppTests) ... ok
+test_post_requires_csrf (test_app.AppTests) ... ok
+test_registration_login_and_logout (test_app.AppTests) ... ok
+test_stylesheet_is_served (test_app.AppTests) ... ok
+test_teacher_cannot_join (test_app.AppTests) ... ok
+test_unknown_course_code_and_unrelated_teacher (test_app.AppTests) ... ok
+test_access (test_assignments_agent.AssignmentTests) ... ok
+test_deadline_and_edit (test_assignments_agent.AssignmentTests) ... ok
+test_delete (test_assignments_agent.AssignmentTests) ... ok
+test_file_constraints (test_assignments_agent.AssignmentTests) ... ok
+test_replacement (test_assignments_agent.AssignmentTests) ... ok
+test_score (test_assignments_agent.AssignmentTests) ... ok
+test_student_and_teacher (test_assignments_agent.AssignmentTests) ... ok
+test_anonymous_and_missing_download (test_management_agent.ManagementTests) ... ok
+test_delete_confirmation_and_scope (test_management_agent.ManagementTests) ... ok
+test_invalid_edit_keeps_original (test_management_agent.ManagementTests) ... ok
+test_keep_original_deadline_after_closing (test_management_agent.ManagementTests) ... ok
+test_course_to_grades (test_workflow_agent.WorkflowTests) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 20.240s
+
+OK

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>我的課程</h1>
+{% if g.user.role == 'teacher' %}
+  <p><a class="button" href="{{ url_for('create_course') }}">建立課程</a></p>
+{% else %}
+<form class="panel" method="post" action="{{ url_for('join_course') }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>課碼<input name="code" placeholder="例如 CS1234567" required></label>
+  <button>加入課程</button>
+</form>
+{% endif %}
+<section class="grid">
+{% for course in courses %}
+  <article class="panel"><h2><a href="{{ url_for('course_detail', course_id=course.id) }}">{{ course.name }}</a></h2>
+  <p>{{ course.description }}</p></article>
+{% else %}<p>還沒有課程。</p>{% endfor %}
+</section>
+{% endblock %}

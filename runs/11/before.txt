@@ -1,0 +1,33 @@
+test_announcement_order_survives_edit (test_app.AppTests.test_announcement_order_survives_edit) ... ok
+test_assignment_uses_taiwan_time_and_rejects_past_deadline (test_app.AppTests.test_assignment_uses_taiwan_time_and_rejects_past_deadline) ... ok
+test_course_code_generation_can_retry_and_pad (test_app.AppTests.test_course_code_generation_can_retry_and_pad) ... ok
+test_invalid_registration_and_password (test_app.AppTests.test_invalid_registration_and_password) ... ok
+test_join_normalizes_and_does_not_duplicate (test_app.AppTests.test_join_normalizes_and_does_not_duplicate) ... ok
+test_member_listing_and_permission (test_app.AppTests.test_member_listing_and_permission) ... ok
+test_message_and_assignment (test_app.AppTests.test_message_and_assignment) ... ok
+test_post_requires_csrf (test_app.AppTests.test_post_requires_csrf) ... ok
+test_registration_login_and_logout (test_app.AppTests.test_registration_login_and_logout) ... ok
+test_stylesheet_is_served (test_app.AppTests.test_stylesheet_is_served) ... ok
+test_teacher_cannot_join (test_app.AppTests.test_teacher_cannot_join) ... ok
+test_unknown_course_code_and_unrelated_teacher (test_app.AppTests.test_unknown_course_code_and_unrelated_teacher) ... ok
+test_correct_notes_after_deadline (test_assignment_changes.AssignmentChanges.test_correct_notes_after_deadline) ... ok
+test_deadline_at_current_minute (test_assignment_changes.AssignmentChanges.test_deadline_at_current_minute) ... ok
+test_delete_requires_confirmation_and_only_removes_its_submissions (test_assignment_changes.AssignmentChanges.test_delete_requires_confirmation_and_only_removes_its_submissions) ... ok
+test_incomplete_edit_is_not_saved (test_assignment_changes.AssignmentChanges.test_incomplete_edit_is_not_saved) ... ok
+test_access (test_assignments_agent.AssignmentTests.test_access) ... ok
+test_deadline_and_edit (test_assignments_agent.AssignmentTests.test_deadline_and_edit) ... ok
+test_delete (test_assignments_agent.AssignmentTests.test_delete) ... ok
+test_file_constraints (test_assignments_agent.AssignmentTests.test_file_constraints) ... ok
+test_replacement (test_assignments_agent.AssignmentTests.test_replacement) ... ok
+test_score (test_assignments_agent.AssignmentTests.test_score) ... ok
+test_student_and_teacher (test_assignments_agent.AssignmentTests.test_student_and_teacher) ... ok
+test_anonymous_and_missing_download (test_management_agent.ManagementTests.test_anonymous_and_missing_download) ... ok
+test_delete_confirmation_and_scope (test_management_agent.ManagementTests.test_delete_confirmation_and_scope) ... ok
+test_invalid_edit_keeps_original (test_management_agent.ManagementTests.test_invalid_edit_keeps_original) ... ok
+test_keep_original_deadline_after_closing (test_management_agent.ManagementTests.test_keep_original_deadline_after_closing) ... ok
+test_course_to_grades (test_workflow_agent.WorkflowTests.test_course_to_grades) ... ok
+
+----------------------------------------------------------------------
+Ran 28 tests in 11.024s
+
+OK

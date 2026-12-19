@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ url_for('dashboard') }}">我的課程</a></p>
+<h1>{{ course.name }}</h1>
+<p>{{ course.description }}</p>
+{% if owner %}<p>課碼 <code>{{ course.code }}</code></p>{% endif %}
+<p><a href="{{ url_for('members', course_id=course.id) }}">查看課程成員</a></p>
+<div class="grid">
+<section class="panel">
+  <h2>公告</h2>
+  {% if owner %}
+  <form method="post" action="{{ url_for('announcement', course_id=course.id) }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label>標題<input name="title" maxlength="200" required></label>
+    <label>內容<textarea name="body" maxlength="10000" required></textarea></label>
+    <button>發布公告</button>
+  </form>
+  {% endif %}
+  {% for item in announcements %}
+  <article><h3>{{ item.title }}</h3><p class="entry">{{ item.body }}</p>
+  {% if owner %}<a href="{{ url_for('announcement', course_id=course.id, announcement_id=item.id) }}">編輯</a>{% endif %}
+  </article>
+  {% else %}<p>還沒有公告。</p>{% endfor %}
+</section>
+<section class="panel">
+  <h2>作業</h2>
+  {% if owner %}
+  <form method="post" action="{{ url_for('create_assignment', course_id=course.id) }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label>標題<input name="title" required></label>
+    <label>說明<textarea name="description"></textarea></label>
+    <label>截止時間<input type="datetime-local" name="due_at" required></label>
+    <button>建立作業</button>
+  </form>
+  {% endif %}
+  {% for item in assignments %}
+  <article><h3><a href="{{ url_for('work.detail', aid=item.id) }}">{{ item.title }}</a></h3><p class="entry">{{ item.description }}</p><p>截止 {{ local_deadline(item.due_at) }}</p>
+    {% if not owner %}<p>{{ '未繳交' if not item.submitted_by else ('待批改' if item.score is none else '已批改') }}</p>{% endif %}
+  </article>
+  {% else %}<p>還沒有作業。</p>{% endfor %}
+</section>
+</div>
+<section class="panel">
+  <h2>留言板</h2>
+  {% for item in messages %}
+  <article><strong>{{ item.username }}</strong><p class="entry">{{ item.body }}</p></article>
+  {% else %}<p>還沒有留言。</p>{% endfor %}
+  <form method="post" action="{{ url_for('post_message', course_id=course.id) }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label>留言<textarea name="body" maxlength="2000" required></textarea></label>
+    <button>送出留言</button>
+  </form>
+</section>
+{% endblock %}
