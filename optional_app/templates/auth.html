@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="narrow">
+  <h1>{{ '註冊' if registering else '登入' }}</h1>
+  <form method="post" class="panel">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label>帳號<input name="username" value="{{ request.form.get('username', '') }}" required autocomplete="username"></label>
+    <label>密碼<input name="password" type="password" required autocomplete="{{ 'new-password' if registering else 'current-password' }}"></label>
+    {% if registering %}
+    <label>確認密碼<input name="confirm_password" type="password" required autocomplete="new-password"></label>
+    <label>身分<select name="role" required>
+       <option value="">請選擇</option>
+       {% for key, name in role_names.items() %}
+       <option value="{{ key }}" {% if request.form.get('role') == key %}selected{% endif %}>{{ name }}</option>
+       {% endfor %}
+    </select></label>
+    {% endif %}
+    <button>{{ '註冊' if registering else '登入' }}</button>
+  </form>
+  {% if registering %}<a href="{{ url_for('login') }}">已有帳號？登入</a>
+  {% else %}<a href="{{ url_for('register') }}">還沒有帳號？註冊</a>{% endif %}
+</section>
+{% endblock %}

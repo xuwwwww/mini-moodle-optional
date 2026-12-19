@@ -1,0 +1,678 @@
+diff --git a/README.md b/README.md
+index b5d97d2..1b63355 100644
+--- a/README.md
++++ b/README.md
+@@ -45,3 +45,5 @@ python -m venv .venv
+ ```
+ 
+ 測試會建立暫存資料庫。[期末設計與功能來源](docs/final-design.md)列出對齊範圍，[執行紀錄](runs/08-final-alignment.md)記錄本次的決定和驗證。
++
++在課程頁點作業標題。學生可繳交、重交及查看成績，授課教師可下載、批改、修改或刪除作業。[規格與測試結果](runs/09-assignments.md)。
+diff --git a/ai-usage-log.md b/ai-usage-log.md
+index 6d413cf..af31dd6 100644
+--- a/ai-usage-log.md
++++ b/ai-usage-log.md
+@@ -7,5 +7,6 @@
+ | 2026-11-06 | OpenAI Codex，模型未記錄 | 核對執行紀錄，發現前兩輪誤稱已保存完整文字輸出，補上更正 | 逐字紀錄稍後處理，使用者於 11 月 8 日確認報告與簡報 | 原文與更正見 `evidence.md` | 核對與補正 3 分 52 秒 |
+ | 2026-11-08 | OpenAI Codex，模型未記錄 | 替換文件中的姓名、重新產生報告與簡報，發布到個人 GitHub | 使用者確認內容並同意發布到 GitHub，不加入全組報告 | 依使用者意見改用「使用者」記錄人工決定 | 未計時 |
+ | 2026-12-14 | OpenAI Codex，模型未記錄 | 比對 Agile 與 Waterfall 已合併的功能，起草 Optional 期末設計、網頁程式與 12 個測試 | 使用者指定功能對齊。設計與 diff 待人工審查 | 待審 | 未計時 |
++| 2026-12-19 | Codex | 補齊作業繳交、批改、修改及刪除，另寫 8 項測試 | 使用者同意規格與計畫，程式待審 | 待審 | 未計時 |
+ 
+ 計畫與執行摘要見 `runs/`。逐字對話稍後處理。
+diff --git a/docs/final-design.md b/docs/final-design.md
+index ceb6d47..39beb56 100644
+--- a/docs/final-design.md
++++ b/docs/final-design.md
+@@ -1,6 +1,6 @@
+ # Optional 期末設計
+ 
+-## 這一版對齊哪些功能
++## 12/14 的功能範圍
+ 
+ | 功能 | 需求來源 | Optional 的處理 |
+ | --- | --- | --- |
+@@ -36,6 +36,30 @@ sequenceDiagram
+     end
+ ```
+ 
+-## 人工審查
++## 12/14 審查狀態
+ 
+ 規格、流程圖及本次變更待使用者核對。期中 `requirements.md` 與 `uml/system.md` 的本機修訂保留。本頁新增的功能範圍依使用者本次要求對齊其他兩組進度。測試由 Agent 起草，尚未記入人工測試的對照數據。
++
++## 12/19 作業
++
++[來源與驗收條件](../runs/09-assignments.md)依 Agile 797f562 和 Waterfall 097c394 更新。每份作業和每位學生只保留一筆繳交紀錄。檔案存入 SQLite，下載時檢查課程成員及檔案所有人。只有授課教師能查看全班、評分、修改與刪除。檔案檢查副檔名及大小，上限 10 MiB。
++
++```mermaid
++sequenceDiagram
++    actor S as 學生
++    participant A as Optional
++    participant D as SQLite
++    actor T as 授課教師
++    S->>A: 上傳作業
++    A->>A: 檢查選課、截止時間、檔名與大小
++    A->>D: 儲存最新檔案及版本，清除舊評分
++    T->>A: 查看名單並下載檔案
++    A->>A: 確認授課教師
++    T->>A: 送出分數、回饋與檔案版本
++    alt 學生已重交
++        A-->>T: 提示重新下載
++    else 版本相同
++        A->>D: 儲存成績與回饋
++        S->>A: 查看自己的成績
++    end
++```
+diff --git a/optional_app/__init__.py b/optional_app/__init__.py
+index 231245c..6d3b98d 100644
+--- a/optional_app/__init__.py
++++ b/optional_app/__init__.py
+@@ -9,6 +9,7 @@ from pathlib import Path
+ from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+ from werkzeug.security import check_password_hash, generate_password_hash
+ 
++from .assignments import LIMIT, assignment_pages
+ from .codes import generate_course_code, normalize_course_code
+ from .storage import SCHEMA, close_db, get_db
+ 
+@@ -34,6 +35,8 @@ def create_app(config=None):
+ 
+     @app.before_request
+     def load_user():
++        if request.endpoint == "work.submit":
++            request.max_content_length = LIMIT + 64 * 1024
+         csrf = session.setdefault("csrf", secrets.token_urlsafe(24))
+         if request.method == "POST":
+             token = request.form.get("csrf", "")
+@@ -191,7 +194,9 @@ def create_app(config=None):
+                WHERE messages.course_id = ? ORDER BY messages.id""", (course_id,),
+         ).fetchall()
+         assignments = db.execute(
+-            "SELECT * FROM assignments WHERE course_id = ? ORDER BY due_at, id", (course_id,),
++            """SELECT a.*, s.student_id AS submitted_by, s.score
++               FROM assignments a LEFT JOIN submissions s ON s.assignment_id=a.id AND s.student_id=?
++               WHERE a.course_id=? ORDER BY a.due_at, a.id""", (g.user["id"], course_id),
+         ).fetchall()
+         return render_template("course.html", course=course, owner=owner, announcements=announcements,
+                                messages=messages, assignments=assignments)
+@@ -281,4 +286,12 @@ def create_app(config=None):
+         flash("作業已建立")
+         return redirect(url_for("course_detail", course_id=course_id))
+ 
++    app.register_blueprint(assignment_pages(course_access, TAIPEI))
++
++    @app.errorhandler(413)
++    def too_large(error):
++        if request.endpoint == "work.submit":
++            return "檔案過大，請選擇 10 MB 以內的檔案。", 413
++        return error
++
+     return app
+diff --git a/optional_app/storage.py b/optional_app/storage.py
+index a061b7d..18a5070 100644
+--- a/optional_app/storage.py
++++ b/optional_app/storage.py
+@@ -41,6 +41,17 @@ CREATE TABLE IF NOT EXISTS assignments (
+     description TEXT NOT NULL,
+     due_at TEXT NOT NULL
+ );
++CREATE TABLE IF NOT EXISTS submissions (
++    assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
++    student_id INTEGER NOT NULL REFERENCES users(id),
++    filename TEXT NOT NULL,
++    content BLOB NOT NULL,
++    submitted TEXT NOT NULL,
++    version TEXT NOT NULL,
++    score INTEGER CHECK (score BETWEEN 0 AND 100),
++    feedback TEXT,
++    PRIMARY KEY (assignment_id, student_id)
++);
+ """
+ 
+ 
+diff --git a/optional_app/assignments.py b/optional_app/assignments.py
+new file mode 100644
+index 0000000..930fddf
+--- /dev/null
++++ b/optional_app/assignments.py
+@@ -0,0 +1,132 @@
++import re
++import secrets
++from datetime import datetime, timezone
++from io import BytesIO
++
++from flask import Blueprint, abort, flash, g, redirect, render_template, request, send_file, url_for
++
++from .storage import get_db
++
++LIMIT = 10 * 1024 * 1024
++
++
++def now():
++    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
++
++
++def assignment_pages(course_access, taipei):
++    bp = Blueprint("work", __name__, url_prefix="/assignments/<int:aid>")
++
++    @bp.before_request
++    def access():
++        if g.user is None:
++            return redirect(url_for("login"))
++        db = get_db()
++        if request.method == "POST":
++            db.execute("BEGIN IMMEDIATE")
++        g.work = db.execute("SELECT * FROM assignments WHERE id=?", (request.view_args["aid"],)).fetchone()
++        if g.work is None:
++            abort(404)
++        g.course, g.owner = course_access(g.work["course_id"])
++
++    def back(message):
++        flash(message)
++        return redirect(url_for(".detail", aid=g.work["id"]))
++
++    @bp.get("")
++    def detail(aid):
++        rows = get_db().execute("""
++            SELECT u.id, u.username, s.filename, s.submitted, s.score, s.feedback, s.version
++            FROM enrollments e JOIN users u ON u.id=e.student_id
++            LEFT JOIN submissions s ON s.student_id=u.id AND s.assignment_id=?
++            WHERE e.course_id=? AND (? OR u.id=?) ORDER BY u.username
++        """, (aid, g.course["id"], g.owner, g.user["id"])).fetchall()
++        return render_template("assignment.html", work=g.work, rows=rows, closed=now() >= g.work["due_at"])
++
++    @bp.post("/submit")
++    def submit(aid):
++        if g.owner or g.user["role"] != "student":
++            abort(403)
++        file = request.files.get("file")
++        name = (file.filename or "").replace("\\", "/").split("/")[-1].strip() if file else ""
++        if not re.fullmatch(r"[^\x00-\x1f]{1,250}\.(pdf|docx|zip|txt)", name, re.I):
++            return back("請選擇 PDF、DOCX、ZIP 或 TXT 檔案。")
++        data = file.read(LIMIT + 1)
++        if not data or len(data) > LIMIT:
++            return back("檔案不可為空，大小上限為 10 MB。")
++        submitted = now()
++        if submitted >= g.work["due_at"]:
++            return back("已截止，無法繳交。")
++        with get_db() as db:
++            db.execute("""
++                INSERT INTO submissions (assignment_id,student_id,filename,content,submitted,version)
++                VALUES (?,?,?,?,?,?)
++                ON CONFLICT(assignment_id,student_id) DO UPDATE SET
++                filename=excluded.filename, content=excluded.content, submitted=excluded.submitted,
++                version=excluded.version, score=NULL, feedback=NULL
++            """, (aid, g.user["id"], name, data, submitted, secrets.token_hex(16)))
++        return back("作業已繳交。")
++
++    @bp.get("/download/<int:sid>")
++    def download(aid, sid):
++        if not g.owner and sid != g.user["id"]:
++            abort(403)
++        row = get_db().execute("SELECT filename,content FROM submissions WHERE assignment_id=? AND student_id=?",
++                               (aid, sid)).fetchone()
++        if not row:
++            abort(404)
++        response = send_file(BytesIO(row["content"]), as_attachment=True, download_name=row["filename"],
++                             mimetype="application/octet-stream")
++        response.cache_control.no_store = True
++        return response
++
++    @bp.post("/grade/<int:sid>")
++    def grade(aid, sid):
++        if not g.owner:
++            abort(403)
++        score = request.form.get("score", "").strip()
++        if not re.fullmatch(r"[0-9]{1,3}", score) or int(score) > 100:
++            return back("成績請填 0 到 100 的整數。")
++        db = get_db()
++        row = db.execute("SELECT version FROM submissions WHERE assignment_id=? AND student_id=?",
++                         (aid, sid)).fetchone()
++        if not row:
++            abort(404)
++        if request.form.get("version", row["version"]) != row["version"]:
++            return back("學生已重新繳交，請重新下載後再批改。")
++        with db:
++            db.execute("UPDATE submissions SET score=?, feedback=? WHERE assignment_id=? AND student_id=?",
++                       (int(score), request.form.get("feedback", "").strip(), aid, sid))
++        return back("成績已儲存。")
++
++    @bp.post("/edit")
++    def edit(aid):
++        if not g.owner:
++            abort(403)
++        title = request.form.get("title", "").strip()
++        if not title:
++            return back("作業標題不可空白。")
++        try:
++            local = datetime.strptime(request.form.get("due_at", ""), "%Y-%m-%dT%H:%M")
++            due = local.replace(tzinfo=taipei).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
++        except (ValueError, OverflowError):
++            return back("請確認截止時間。")
++        if due != g.work["due_at"] and due < now():
++            return back("新的截止時間不可早於現在。")
++        with get_db() as db:
++            db.execute("UPDATE assignments SET title=?, description=?, due_at=? WHERE id=?",
++                       (title, request.form.get("description", "").strip(), due, aid))
++        return back("作業已更新。")
++
++    @bp.post("/delete")
++    def delete(aid):
++        if not g.owner:
++            abort(403)
++        if request.form.get("confirm") != "yes":
++            return back("尚未確認刪除。")
++        with get_db() as db:
++            db.execute("DELETE FROM assignments WHERE id=?", (aid,))
++        flash("作業已刪除。")
++        return redirect(url_for("course_detail", course_id=g.course["id"]))
++
++    return bp
+diff --git a/optional_app/templates/course.html b/optional_app/templates/course.html
+index 92eeebc..f359454 100644
+--- a/optional_app/templates/course.html
++++ b/optional_app/templates/course.html
+@@ -34,7 +34,9 @@
+   </form>
+   {% endif %}
+   {% for item in assignments %}
+-  <article><h3>{{ item.title }}</h3><p class="entry">{{ item.description }}</p><p>截止 {{ local_deadline(item.due_at) }}</p></article>
++  <article><h3><a href="{{ url_for('work.detail', aid=item.id) }}">{{ item.title }}</a></h3><p class="entry">{{ item.description }}</p><p>截止 {{ local_deadline(item.due_at) }}</p>
++    {% if not owner %}<p>{{ '未繳交' if not item.submitted_by else ('待批改' if item.score is none else '已批改') }}</p>{% endif %}
++  </article>
+   {% else %}<p>還沒有作業。</p>{% endfor %}
+ </section>
+ </div>
+diff --git a/optional_app/templates/assignment.html b/optional_app/templates/assignment.html
+new file mode 100644
+index 0000000..abde036
+--- /dev/null
++++ b/optional_app/templates/assignment.html
+@@ -0,0 +1,66 @@
++{% extends "base.html" %}
++{% macro csrf() %}<input type="hidden" name="csrf" value="{{ session.csrf }}">{% endmacro %}
++{% block content %}
++<p><a href="{{ url_for('course_detail', course_id=g.course.id) }}">返回 {{ g.course.name }}</a></p>
++<h1 class="entry">{{ work.title }}</h1>
++<p>{{ '已截止' if closed else '截止時間' }}　{{ local_deadline(work.due_at) }}（台灣時間）</p>
++{% if work.description %}<p class="entry">{{ work.description }}</p>{% endif %}
++{% if g.owner %}
++<details class="panel">
++  <summary>修改作業</summary>
++  <form method="post" action="{{ url_for('work.edit', aid=work.id) }}">
++    {{ csrf() }}
++    <label>標題<input name="title" value="{{ work.title }}" required></label>
++    <label>說明<textarea name="description">{{ work.description }}</textarea></label>
++    <label>截止時間<input type="datetime-local" name="due_at" value="{{ local_deadline(work.due_at)|replace(' ', 'T') }}" required></label>
++    <button>儲存修改</button>
++  </form>
++</details>
++{% endif %}
++<section class="panel">
++  <h2>{{ '繳交名單' if g.owner else '我的作業' }}</h2>
++  {% for row in rows %}
++  <article>
++    {% if g.owner %}<h3>{{ row.username }}</h3>{% endif %}
++    {% if row.filename %}
++      <p>{{ '已批改' if row.score is not none else '待批改' }}　{{ local_deadline(row.submitted) }}</p>
++      <p class="entry"><a href="{{ url_for('work.download', aid=work.id, sid=row.id) }}">下載 {{ row.filename }}</a></p>
++      {% if row.score is not none %}
++        <strong>{{ row.score }} 分</strong>
++        {% if row.feedback %}<p class="entry">{{ row.feedback }}</p>{% endif %}
++      {% endif %}
++      {% if g.owner %}
++      <details>
++        <summary>{{ '修改成績' if row.score is not none else '批改作業' }}</summary>
++        <form method="post" action="{{ url_for('work.grade', aid=work.id, sid=row.id) }}">
++          {{ csrf() }}
++          <input type="hidden" name="version" value="{{ row.version }}">
++          <label>成績<input name="score" type="number" min="0" max="100" required value="{{ row.score if row.score is not none else '' }}"></label>
++          <label>回饋<textarea name="feedback">{{ row.feedback or '' }}</textarea></label>
++          <button>儲存成績</button>
++        </form>
++      </details>
++      {% endif %}
++    {% else %}<p>未繳交</p>{% endif %}
++    {% if not g.owner and not closed %}
++    <form method="post" enctype="multipart/form-data" action="{{ url_for('work.submit', aid=work.id) }}">
++      {{ csrf() }}
++      <label>PDF、DOCX、ZIP 或 TXT，最多 10 MB<input type="file" name="file" accept=".pdf,.docx,.zip,.txt" required></label>
++      {% if row.filename %}<p>重新繳交會取代原檔，並清除原本的成績與回饋。</p>{% endif %}
++      <button>{{ '重新繳交' if row.filename else '繳交作業' }}</button>
++    </form>
++    {% endif %}
++  </article>
++  {% else %}<p>還沒有學生加入課程。</p>{% endfor %}
++</section>
++{% if g.owner %}
++<details class="panel">
++  <summary>刪除作業</summary>
++  <p>所有學生繳交的檔案、成績與回饋都會一併刪除，無法復原。</p>
++  <form method="post" action="{{ url_for('work.delete', aid=work.id) }}">
++    {{ csrf() }}
++    <button class="danger" name="confirm" value="yes">確認刪除</button>
++  </form>
++</details>
++{% endif %}
++{% endblock %}
+diff --git a/optional_app/static/site.css b/optional_app/static/site.css
+index 7da5ad6..987c90f 100644
+--- a/optional_app/static/site.css
++++ b/optional_app/static/site.css
+@@ -18,3 +18,8 @@ button, .button { display: inline-block; border: 1px solid #245180; border-radiu
+ .notice { background: #e1edf8; padding: 10px 14px; border-radius: 4px; }
+ article:not(.panel) { border-top: 1px solid #d8dfe6; margin-top: 16px; padding-top: 14px; }
+ .entry { white-space: pre-wrap; overflow-wrap: anywhere; }
++summary { cursor: pointer; color: #245180; }
++details[open] > summary { margin-bottom: 14px; }
++button.danger { background: #9c3025; border-color: #9c3025; }
++.panel, article { min-width: 0; overflow-wrap: anywhere; }
++nav { flex-wrap: wrap; }
+diff --git a/tests/test_assignments_agent.py b/tests/test_assignments_agent.py
+new file mode 100644
+index 0000000..eec4b90
+--- /dev/null
++++ b/tests/test_assignments_agent.py
+@@ -0,0 +1,114 @@
++import io
++import tempfile
++import unittest
++from pathlib import Path
++
++from optional_app import create_app
++from optional_app.storage import get_db
++
++
++class AssignmentTests(unittest.TestCase):
++    url = "/assignments/1"
++
++    def setUp(self):
++        folder = tempfile.TemporaryDirectory()
++        self.addCleanup(folder.cleanup)
++        self.app = create_app(dict(TESTING=True, DATABASE=str(Path(folder.name) / "test.db")))
++        self.client = self.app.test_client()
++        self.sql("""
++            INSERT INTO users VALUES (1,'teacher','','teacher'),(2,'amy','','student'),
++                (3,'sam','','student'),(4,'other','','teacher'),(5,'outside','','student');
++            INSERT INTO courses VALUES (1,1,'課程','','CS1234567');
++            INSERT INTO enrollments VALUES (1,2),(1,3);
++            INSERT INTO assignments VALUES (1,1,'HW','','2099-12-31 04:00:00');
++        """)
++
++    def sql(self, script):
++        with self.app.app_context():
++            get_db().executescript(script)
++
++    def visit(self, user, path="", **data):
++        with self.client.session_transaction() as session:
++            session.update(user_id=user, csrf="test")
++        if data:
++            return self.client.post(self.url + path, data=dict(csrf="test", **data),
++                                    follow_redirects=True)
++        return self.client.get(self.url + path)
++
++    def upload(self, content=b"first", name="練習.txt", user=2):
++        return self.visit(user, "/submit", file=(io.BytesIO(content), name))
++
++    def grade(self, score="85", feedback="評語", user=1):
++        return self.visit(user, "/grade/2", score=score, feedback=feedback)
++
++    def test_student_and_teacher(self):
++        self.assertIn("未繳交", self.visit(1).text)
++        self.assertIn("待批改", self.upload().text)
++        for user in (1, 2):
++            self.assertEqual(self.visit(user, "/download/2").data, b"first")
++        self.assertIn("已批改", self.grade().text)
++        self.assertIn("評語", self.visit(2).text)
++        self.assertNotIn("評語", self.visit(3).text)
++
++    def test_replacement(self):
++        self.upload()
++        self.grade()
++        self.assertIn("待批改", self.upload(b"second", "new.ZIP").text)
++        self.assertNotIn("評語", self.visit(2).text)
++        self.assertEqual(self.visit(1, "/download/2").data, b"second")
++
++    def test_file_constraints(self):
++        limit = 10 * 1024 * 1024
++        self.assertIn("待批改", self.upload(b"a" * limit, "a.pdf").text)
++        self.upload(b"valid", "file.docx")
++        self.grade()
++        for content, name in [(b"", "a.txt"), (b"a", "a.exe"), (b"x" * (limit+1), "a.txt")]:
++            self.upload(content, name)
++            self.assertEqual(self.visit(2, "/download/2").data, b"valid")
++            self.assertIn("評語", self.visit(2).text)
++
++    def test_access(self):
++        self.upload()
++        for user in (3, 4, 5):
++            self.assertEqual(self.visit(user, "/download/2").status_code, 403)
++        for user in (1, 4, 5):
++            self.assertEqual(self.upload(user=user).status_code, 403)
++        for user in (2, 4, 5):
++            self.assertEqual(self.grade(user=user).status_code, 403)
++            self.assertEqual(self.visit(user, "/edit", title="bad").status_code, 403)
++            self.assertEqual(self.visit(user, "/delete", confirm="yes").status_code, 403)
++
++    def test_score(self):
++        self.assertEqual(self.grade().status_code, 404)
++        self.upload()
++        for value in ("-1", "101", "1.5", ""):
++            self.grade(value)
++            self.assertIn("待批改", self.visit(2).text)
++        for value in ("0", "100"):
++            self.grade(value, "")
++            self.assertIn(value + " 分", self.visit(2).text)
++
++    def test_deadline_and_edit(self):
++        self.upload()
++        self.grade()
++        self.sql("UPDATE assignments SET due_at='2020-01-01 00:00:00'")
++        self.upload(b"late")
++        self.assertEqual(self.visit(2, "/download/2").data, b"first")
++        self.visit(1, "/edit", title="bad", due_at="2021-01-01T12:00")
++        self.assertNotIn("bad", self.visit(2).text)
++        self.visit(1, "/edit", title="新版", due_at="2099-01-01T16:00")
++        page = self.visit(2).text
++        for expected in ("新版", "評語", "2099-01-01 16:00"):
++            self.assertIn(expected, page)
++        self.upload(b"new")
++        self.assertEqual(self.visit(2, "/download/2").data, b"new")
++
++    def test_delete(self):
++        self.upload()
++        self.grade()
++        self.visit(1, "/delete", confirm="no")
++        self.assertIn("評語", self.visit(2).text)
++        self.visit(1, "/delete", confirm="yes")
++        self.assertEqual(self.visit(1).status_code, 404)
++        with self.app.app_context():
++            self.assertEqual(get_db().execute("SELECT COUNT(*) FROM submissions").fetchone()[0], 0)
+diff --git a/tests/test_workflow_agent.py b/tests/test_workflow_agent.py
+new file mode 100644
+index 0000000..182c860
+--- /dev/null
++++ b/tests/test_workflow_agent.py
+@@ -0,0 +1,40 @@
++import io
++import re
++import unittest
++
++import test_app
++
++
++class WorkflowTests(unittest.TestCase):
++    setUp = test_app.AppTests.setUp
++    post = test_app.AppTests.post
++    register = test_app.AppTests.register
++    login = test_app.AppTests.login
++    setup_course = test_app.AppTests.setup_course
++
++    def test_course_to_grades(self):
++        course, code = self.setup_course()
++        base = f"/courses/{course}"
++        page = self.post(base + "/assignments", {"title": "HW", "due_at": "2099-12-01T12:00"})
++        link = re.search(r'href="(/assignments/\d+)">HW', page.text)[1]
++        teacher = self.client
++        self.client = self.app.test_client()
++        self.login("student")
++        self.assertIn("未繳交", self.post("/courses/join", {"code": code}).text)
++        upload = re.search(r'action="([^"]+/submit)"', self.client.get(link).text)[1]
++        self.post(upload, {"file": (io.BytesIO(b"one"), "one.txt")})
++        self.assertIn("待批改", self.client.get(base).text)
++        old = teacher.get(link).text
++        action = re.search(r'action="([^"]+/grade/\d+)"', old)[1]
++        version = re.search(r'name="version" value="([^"]+)"', old)[1]
++        self.post(upload, {"file": (io.BytesIO(b"two"), "two.txt")})
++        student = self.client
++        self.client = teacher
++        result = self.post(action, {"version": version, "score": "50"})
++        self.assertIn("學生已重新繳交", result.text)
++        self.assertIn("待批改", student.get(link).text)
++        current = re.search(r'name="version" value="([^"]+)"', result.text)[1]
++        self.post(action, {"version": current, "score": "99", "feedback": "完成"})
++        self.assertIn("已批改", student.get(base).text)
++        self.assertIn("99 分", student.get(link).text)
++        self.assertEqual(student.post(upload, data={}).status_code, 400)
+diff --git a/runs/09-assignments.md b/runs/09-assignments.md
+new file mode 100644
+index 0000000..d64d384
+--- /dev/null
++++ b/runs/09-assignments.md
+@@ -0,0 +1,27 @@
++# 作業功能
++
++使用者要求（2026-12-19）
++
++> 那就開始做吧 先把optional的功能補齊 跟agile和waterfall對齊 記得先建立副本 需要我審查的部分再跟我說
++
++來源：[Agile stories](https://github.com/mini-moodle-team/mini-moodle-agile/blob/797f56251bd65440d123bb12bc62ba821797fa4d/docs/user_stories.md)、[Waterfall 作業頁](https://github.com/mini-moodle-team/mini-moodle-waterfall/blob/097c394882be13a3fa3b2016e1f1f87e2574506f/src/assignments/views.py)。Waterfall 目前只有作業頁的說明，操作規則沿用 Agile。Agile 的批改規則仍待該組 PO 確認。
++
++原始 12 項測試通過。計畫先寫獨立的 Agent 測試，再實作並重跑全部測試。只操作副本的 agent/assignment-flow 分支。
++
++| 情境 | 預期結果 |
++| --- | --- |
++| 已選課學生在截止前繳交 | PDF、DOCX、ZIP、TXT 不超過 10 MB，可下載自己的檔案 |
++| 未選課、逾期或檔案不符 | 拒絕繳交，保留原有檔案與成績 |
++| 教師查看繳交狀況 | 顯示名單與時間，可下載及批改，未繳交者無法評分 |
++| 教師評分 | 0 到 100 整數，回饋可留空，學生只能看自己的結果 |
++| 重交 | 只保留最新檔，原成績及回饋清除，回到待批改 |
++| 修改 | 只限授課教師。保留繳交與成績，延長期限後可繼續繳交 |
++| 刪除 | 只限授課教師。確認後一併刪除作業、檔案、成績及回饋 |
++
++## 審查與結果
++
++收到規格及開發計畫後，使用者回覆「做啊」，同意繼續實作。程式變更、合併和發布尚未核准。
++
++原有 12 項測試通過。新增 7 項測試，實作前因 404、413 等原因失敗，見 [Red](09-red.txt)。實作後原測試內容保持不變，19 項通過。之後加入註冊、選課、重交與批改的整合測試，共 20 項通過，見 [Green](09-green.txt)。測試由 Agent 撰寫。未新增依賴，未計時。
++
++檔案與成績存入同一筆 SQLite 資料，避免重交時只更新其中一項。授課教師開啟批改頁後若學生又重交，舊表單會提示教師重新下載。
+\ No newline at end of file
+diff --git a/runs/09-red.txt b/runs/09-red.txt
+new file mode 100644
+index 0000000..21ac86e
+--- /dev/null
++++ b/runs/09-red.txt
+@@ -0,0 +1,71 @@
++test_access (test_assignments_agent.AssignmentTests.test_access) ... FAIL
++test_deadline_and_edit (test_assignments_agent.AssignmentTests.test_deadline_and_edit) ... FAIL
++test_delete (test_assignments_agent.AssignmentTests.test_delete) ... FAIL
++test_file_constraints (test_assignments_agent.AssignmentTests.test_file_constraints) ... FAIL
++test_replacement (test_assignments_agent.AssignmentTests.test_replacement) ... .\.venv\Lib\site-packages\werkzeug\routing\rules.py:836: ResourceWarning: unclosed file <_io.FileIO name='<tempfile>' mode='rb+' closefd=True>
++  code = compile(module, "<werkzeug routing>", "exec")
++ResourceWarning: Enable tracemalloc to get the object allocation traceback
++FAIL
++test_score (test_assignments_agent.AssignmentTests.test_score) ... FAIL
++test_student_and_teacher (test_assignments_agent.AssignmentTests.test_student_and_teacher) ... FAIL
++
++======================================================================
++FAIL: test_access (test_assignments_agent.AssignmentTests.test_access)
++----------------------------------------------------------------------
++Traceback (most recent call last):
++  File ".\tests\test_assignments_agent.py", line 73, in test_access
++    self.assertEqual(self.visit(user, "/download/2").status_code, 403)
++AssertionError: 404 != 403
++
++======================================================================
++FAIL: test_deadline_and_edit (test_assignments_agent.AssignmentTests.test_deadline_and_edit)
++----------------------------------------------------------------------
++Traceback (most recent call last):
++  File ".\tests\test_assignments_agent.py", line 96, in test_deadline_and_edit
++    self.assertEqual(self.visit(2, "/download/2").data, b"first")
++AssertionError: b'<!doctype html>\n<html lang=en>\n<title>4[167 chars]p>\n' != b'first'
++
++======================================================================
++FAIL: test_delete (test_assignments_agent.AssignmentTests.test_delete)
++----------------------------------------------------------------------
++Traceback (most recent call last):
++  File ".\tests\test_assignments_agent.py", line 110, in test_delete
++    self.assertIn("評語", self.visit(2).text)
++AssertionError: '評語' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
++
++======================================================================
++FAIL: test_file_constraints (test_assignments_agent.AssignmentTests.test_file_constraints)
++----------------------------------------------------------------------
++Traceback (most recent call last):
++  File ".\tests\test_assignments_agent.py", line 62, in test_file_constraints
++    self.assertIn("待批改", self.upload(b"a" * limit, "a.pdf").text)
++AssertionError: '待批改' not found in '<!doctype html>\n<html lang=en>\n<title>413 Request Entity Too Large</title>\n<h1>Request Entity Too Large</h1>\n<p>The data value transmitted exceeds the capacity limit.</p>\n'
++
++======================================================================
++FAIL: test_replacement (test_assignments_agent.AssignmentTests.test_replacement)
++----------------------------------------------------------------------
++Traceback (most recent call last):
++  File ".\tests\test_assignments_agent.py", line 56, in test_replacement
++    self.assertIn("待批改", self.upload(b"second", "new.ZIP").text)
++AssertionError: '待批改' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
++
++======================================================================
++FAIL: test_score (test_assignments_agent.AssignmentTests.test_score)
++----------------------------------------------------------------------
++Traceback (most recent call last):
++  File ".\tests\test_assignments_agent.py", line 86, in test_score
++    self.assertIn("待批改", self.visit(2).text)
++AssertionError: '待批改' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
++
++======================================================================
++FAIL: test_student_and_teacher (test_assignments_agent.AssignmentTests.test_student_and_teacher)
++----------------------------------------------------------------------
++Traceback (most recent call last):
++  File ".\tests\test_assignments_agent.py", line 45, in test_student_and_teacher
++    self.assertIn("未繳交", self.visit(1).text)
++AssertionError: '未繳交' not found in '<!doctype html>\n<html lang=en>\n<title>404 Not Found</title>\n<h1>Not Found</h1>\n<p>The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.</p>\n'
++
++----------------------------------------------------------------------
++Ran 7 tests in 0.870s
++
++FAILED (failures=7)
+diff --git a/runs/09-green.txt b/runs/09-green.txt
+new file mode 100644
+index 0000000..eb10c71
+--- /dev/null
++++ b/runs/09-green.txt
+@@ -0,0 +1,25 @@
++test_announcement_order_survives_edit (test_app.AppTests.test_announcement_order_survives_edit) ... ok
++test_assignment_uses_taiwan_time_and_rejects_past_deadline (test_app.AppTests.test_assignment_uses_taiwan_time_and_rejects_past_deadline) ... ok
++test_course_code_generation_can_retry_and_pad (test_app.AppTests.test_course_code_generation_can_retry_and_pad) ... ok
++test_invalid_registration_and_password (test_app.AppTests.test_invalid_registration_and_password) ... ok
++test_join_normalizes_and_does_not_duplicate (test_app.AppTests.test_join_normalizes_and_does_not_duplicate) ... ok
++test_member_listing_and_permission (test_app.AppTests.test_member_listing_and_permission) ... ok
++test_message_and_assignment (test_app.AppTests.test_message_and_assignment) ... ok
++test_post_requires_csrf (test_app.AppTests.test_post_requires_csrf) ... ok
++test_registration_login_and_logout (test_app.AppTests.test_registration_login_and_logout) ... ok
++test_stylesheet_is_served (test_app.AppTests.test_stylesheet_is_served) ... ok
++test_teacher_cannot_join (test_app.AppTests.test_teacher_cannot_join) ... ok
++test_unknown_course_code_and_unrelated_teacher (test_app.AppTests.test_unknown_course_code_and_unrelated_teacher) ... ok
++test_access (test_assignments_agent.AssignmentTests.test_access) ... ok
++test_deadline_and_edit (test_assignments_agent.AssignmentTests.test_deadline_and_edit) ... ok
++test_delete (test_assignments_agent.AssignmentTests.test_delete) ... ok
++test_file_constraints (test_assignments_agent.AssignmentTests.test_file_constraints) ... ok
++test_replacement (test_assignments_agent.AssignmentTests.test_replacement) ... ok
++test_score (test_assignments_agent.AssignmentTests.test_score) ... ok
++test_student_and_teacher (test_assignments_agent.AssignmentTests.test_student_and_teacher) ... ok
++test_course_to_grades (test_workflow_agent.WorkflowTests.test_course_to_grades) ... ok
++
++----------------------------------------------------------------------
++Ran 20 tests in 4.713s
++
++OK

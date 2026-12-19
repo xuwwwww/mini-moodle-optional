@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ session.csrf }}">{% endmacro %}
+{% block content %}
+<p><a href="{{ url_for('course_detail', course_id=g.course.id) }}">返回 {{ g.course.name }}</a></p>
+<h1 class="entry">{{ work.title }}</h1>
+<p>{{ '已截止' if closed else '截止時間' }}　{{ local_deadline(work.due_at) }}（台灣時間）</p>
+{% if work.description %}<p class="entry">{{ work.description }}</p>{% endif %}
+{% if g.owner %}
+<details class="panel">
+  <summary>修改作業</summary>
+  <form method="post" action="{{ url_for('work.edit', aid=work.id) }}">
+    {{ csrf() }}
+    <label>標題<input name="title" value="{{ work.title }}" required></label>
+    <label>說明<textarea name="description">{{ work.description }}</textarea></label>
+    <label>截止時間<input type="datetime-local" name="due_at" value="{{ local_deadline(work.due_at)|replace(' ', 'T') }}" required></label>
+    <button>儲存修改</button>
+  </form>
+</details>
+{% endif %}
+<section class="panel">
+  <h2>{{ '繳交名單' if g.owner else '我的作業' }}</h2>
+  {% for row in rows %}
+  <article>
+    {% if g.owner %}<h3>{{ row.username }}</h3>{% endif %}
+    {% if row.filename %}
+      <p>{{ '已批改' if row.score is not none else '待批改' }}　{{ local_deadline(row.submitted) }}</p>
+      <p class="entry"><a href="{{ url_for('work.download', aid=work.id, sid=row.id) }}">下載 {{ row.filename }}</a></p>
+      {% if row.score is not none %}
+        <strong>{{ row.score }} 分</strong>
+        {% if row.feedback %}<p class="entry">{{ row.feedback }}</p>{% endif %}
+      {% endif %}
+      {% if g.owner %}
+      <details>
+        <summary>{{ '修改成績' if row.score is not none else '批改作業' }}</summary>
+        <form method="post" action="{{ url_for('work.grade', aid=work.id, sid=row.id) }}">
+          {{ csrf() }}
+          <input type="hidden" name="version" value="{{ row.version }}">
+          <label>成績<input name="score" type="number" min="0" max="100" required value="{{ row.score if row.score is not none else '' }}"></label>
+          <label>回饋<textarea name="feedback">{{ row.feedback or '' }}</textarea></label>
+          <button>儲存成績</button>
+        </form>
+      </details>
+      {% endif %}
+    {% else %}<p>未繳交</p>{% endif %}
+    {% if not g.owner and not closed %}
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('work.submit', aid=work.id) }}">
+      {{ csrf() }}
+      <label>PDF、DOCX、ZIP 或 TXT，最多 10 MB<input type="file" name="file" accept=".pdf,.docx,.zip,.txt" required></label>
+      {% if row.filename %}<p>重新繳交會取代原檔，並清除原本的成績與回饋。</p>{% endif %}
+      <button>{{ '重新繳交' if row.filename else '繳交作業' }}</button>
+    </form>
+    {% endif %}
+  </article>
+  {% else %}<p>還沒有學生加入課程。</p>{% endfor %}
+</section>
+{% if g.owner %}
+<details class="panel">
+  <summary>刪除作業</summary>
+  <p>所有學生繳交的檔案、成績與回饋都會一併刪除，無法復原。</p>
+  <form method="post" action="{{ url_for('work.delete', aid=work.id) }}">
+    {{ csrf() }}
+    <button class="danger" name="confirm" value="yes">確認刪除</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

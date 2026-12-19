@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ url_for('course_detail', course_id=course_id) }}">回到課程</a></p>
+<h1>留言</h1>
+<form method="post" class="panel narrow">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>留言<textarea name="body" maxlength="2000" required>{{ request.form.get('body', '') }}</textarea></label>
+  <button>送出留言</button>
+</form>
+{% endblock %}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mini Moodle</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
+</head>
+<body>
+<header><nav>
+  <a class="brand" href="{{ url_for('dashboard') }}">Mini Moodle</a>
+  {% if g.user %}
+  <span>{{ g.user.username }} · {{ role_names[g.user.role] }}</span>
+  <form method="post" action="{{ url_for('logout') }}">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <button class="secondary">登出</button>
+  </form>
+  {% endif %}
+</nav></header>
+<main>
+  {% with messages = get_flashed_messages() %}
+    {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>
