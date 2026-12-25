@@ -5,6 +5,12 @@
 <p>{{ course.description }}</p>
 {% if owner %}<p>課碼 <code>{{ course.code }}</code></p>{% endif %}
 <p><a href="{{ url_for('members', course_id=course.id) }}">查看課程成員</a></p>
+{% if not owner %}
+<form method="post" action="{{ url_for('leave_course', course_id=course.id) }}" onsubmit="return confirm('確定退選？原有留言及作業紀錄會保留，退選後無法查看課程')">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <button>退選</button>
+</form>
+{% endif %}
 <div class="grid">
 <section class="panel">
   <h2>公告</h2>
@@ -43,7 +49,23 @@
 <section class="panel">
   <h2>留言板</h2>
   {% for item in messages %}
-  <article><strong>{{ item.username }}</strong><p class="entry">{{ item.body }}</p></article>
+  <article><strong>{{ item.username }}</strong><p class="entry">{{ item.body }}</p>
+  {% if item.author_id == g.user.id %}
+  <details><summary>編輯留言</summary>
+    <form method="post" action="{{ url_for('post_message', course_id=course.id, message_id=item.id) }}">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <textarea name="body" aria-label="留言內容" maxlength="2000" required>{{ item.body }}</textarea>
+      <button>儲存修改</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if owner or item.author_id == g.user.id %}
+  <form method="post" action="{{ url_for('delete_message', course_id=course.id, message_id=item.id) }}" onsubmit="return confirm('確定刪除留言？')">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <button>刪除留言</button>
+  </form>
+  {% endif %}
+  </article>
   {% else %}<p>還沒有留言。</p>{% endfor %}
   <form method="post" action="{{ url_for('post_message', course_id=course.id) }}">
     <input type="hidden" name="csrf" value="{{ session.csrf }}">

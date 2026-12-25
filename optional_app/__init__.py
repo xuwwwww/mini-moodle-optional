@@ -189,7 +189,7 @@ def create_app(config=None):
             "SELECT * FROM announcements WHERE course_id = ? ORDER BY id DESC", (course_id,),
         ).fetchall()
         messages = db.execute(
-            """SELECT messages.body, users.username FROM messages JOIN users ON users.id = messages.author_id
+            """SELECT messages.*, users.username FROM messages JOIN users ON users.id = messages.author_id
                WHERE messages.course_id = ? ORDER BY messages.id""", (course_id,),
         ).fetchall()
         assignments = db.execute(
@@ -199,6 +199,39 @@ def create_app(config=None):
         ).fetchall()
         return render_template("course.html", course=course, owner=owner, announcements=announcements,
                                messages=messages, assignments=assignments)
+
+    @app.post("/courses/<int:course_id>/leave")
+    def leave_course(course_id):
+        if g.user is None:
+            return redirect(url_for("login"))
+        _, owner = course_access(course_id)
+        if owner:
+            abort(403)
+        db = get_db()
+        with db:
+            db.execute("DELETE FROM enrollments WHERE course_id=? AND student_id=?",
+                       (course_id, g.user["id"]))
+        flash("已退選，原有留言和作業紀錄會保留")
+        return redirect(url_for("dashboard"))
+
+    @app.post("/courses/<int:course_id>/members")
+    def add_student(course_id):
+        if g.user is None:
+            return redirect(url_for("login"))
+        course_access(course_id, teacher_only=True)
+        db = get_db()
+        name = request.form.get("username", "").strip()
+        with db:
+            student = db.execute("SELECT id FROM users WHERE username=? AND role='student'",
+                                 (name,)).fetchone()
+            if not student:
+                flash("找不到學生帳號")
+            else:
+                added = db.execute(
+                    """INSERT INTO enrollments (course_id, student_id) VALUES (?, ?)
+                       ON CONFLICT(course_id, student_id) DO NOTHING""", (course_id, student["id"]))
+                flash("已新增學生" if added.rowcount else "學生已加入這門課程")
+        return redirect(url_for("members", course_id=course_id))
 
     @app.get("/courses/<int:course_id>/members")
     def members(course_id):
@@ -245,18 +278,45 @@ def create_app(config=None):
         return render_template("announcement.html", course=course, announcement=existing)
 
     @app.post("/courses/<int:course_id>/messages")
-    def post_message(course_id):
+    @app.post("/courses/<int:course_id>/messages/<int:message_id>/edit")
+    def post_message(course_id, message_id=None):
         if g.user is None:
             return redirect(url_for("login"))
         course_access(course_id)
+        db = get_db()
         body = request.form.get("body", "").strip()
-        if not body or len(body) > 2000:
-            flash("留言不可空白，最多 2,000 字")
-            return render_template("message.html", course_id=course_id)
+        with db:
+            if message_id is not None:
+                check_message(db, course_id, message_id)
+            if not body or len(body) > 2000:
+                flash("留言不可空白，最多 2,000 字")
+                if message_id is None:
+                    return render_template("message.html", course_id=course_id)
+            elif message_id is None:
+                db.execute("INSERT INTO messages (course_id, author_id, body) VALUES (?, ?, ?)",
+                           (course_id, g.user["id"], body))
+            else:
+                db.execute("UPDATE messages SET body=? WHERE id=? AND course_id=?",
+                           (body, message_id, course_id))
+        return redirect(url_for("course_detail", course_id=course_id))
+
+    def check_message(db, course_id, message_id, *, allow_teacher=False):
+        row = db.execute("SELECT author_id FROM messages WHERE id=? AND course_id=?",
+                         (message_id, course_id)).fetchone()
+        if row is None:
+            abort(404)
+        if row["author_id"] != g.user["id"] and not allow_teacher:
+            abort(403)
+
+    @app.post("/courses/<int:course_id>/messages/<int:message_id>/delete")
+    def delete_message(course_id, message_id):
+        if g.user is None:
+            return redirect(url_for("login"))
+        _, owner = course_access(course_id)
         db = get_db()
         with db:
-            db.execute("INSERT INTO messages (course_id, author_id, body) VALUES (?, ?, ?)",
-                       (course_id, g.user["id"], body))
+            check_message(db, course_id, message_id, allow_teacher=owner)
+            db.execute("DELETE FROM messages WHERE id=? AND course_id=?", (message_id, course_id))
         return redirect(url_for("course_detail", course_id=course_id))
 
     @app.post("/courses/<int:course_id>/assignments")

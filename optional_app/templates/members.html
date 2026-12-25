@@ -3,6 +3,13 @@
 <p><a href="{{ url_for('course_detail', course_id=course.id) }}">回到課程</a></p>
 <h1>課程成員</h1>
 <section class="panel"><h2>{{ course.name }}</h2>
+{% if course.teacher_id == g.user.id %}
+<form method="post">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <label>學生帳號<input name="username" required></label>
+  <button>新增學生</button>
+</form>
+{% endif %}
 <ul>{% for member in members %}<li>{{ member.username }}　{{ role_names[member.role] }}</li>{% endfor %}</ul>
 </section>
 {% endblock %}
